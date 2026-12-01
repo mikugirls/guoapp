@@ -6,11 +6,11 @@ on:
       abi:
         description: "Target Android ABI(s)"
         required: false
-        default: "arm64-v8a"
+        default: "arm64-v8a,armeabi-v7a"
         type: choice
         options:
-          - "arm64-v8a"
           - "arm64-v8a,armeabi-v7a"
+          - "arm64-v8a"
           - "all"
       release_tag:
         description: "GitHub Release tag (leave empty for auto-generated tag)"
@@ -121,7 +121,7 @@ jobs:
 
       - name: Build Android APK
         env:
-          TARGET_ABI: ${{ inputs.abi || 'arm64-v8a' }}
+          TARGET_ABI: ${{ inputs.abi || 'arm64-v8a,armeabi-v7a' }}
         run: |
           set -euo pipefail
           if [ "$TARGET_ABI" = "all" ]; then

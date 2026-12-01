@@ -141,8 +141,12 @@ def check_manifests(min_count: int) -> list[tuple[Path, dict]]:
             aliases = []
 
         for key in [mod_id, *aliases]:
-            if key in OFFICIAL_MODULE_IDS:
-                errors.append(f"{mod_dir.name}: id/alias {key!r} collides with official module")
+            is_official = key in OFFICIAL_MODULE_IDS
+            # 官方模块（如 hongguo）由 CI/本地直接放在 bundled-modules/ 下是允许的，
+            # 只有“别名冒用其他官方模块 ID”才视为冲突。
+            if is_official and key != mod_id:
+                errors.append(f"{mod_dir.name}: alias {key!r} collides with official module")
+                continue
             if key in seen_names:
                 errors.append(f"{mod_dir.name}: id/alias {key!r} duplicates {seen_names[key]!r}")
             else:
