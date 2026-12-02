@@ -918,6 +918,9 @@ const englishTexts = <String, String>{
   '预开下一集': 'Preopen next episode',
   '提前打开下一集的播放器，切集无需等待':
       'Opens the next episode\'s player in advance so switching is instant',
+  '过滤 HLS 插播广告': 'Filter HLS mid-roll ads',
+  '播放和下载时跳过 m3u8 中的插播广告切片；如个别视频缺段可关闭，下次打开或新建下载时生效':
+      'Skips inserted ad segments in m3u8 playlists during playback and downloads. Turn off if a video is missing scenes; takes effect next time a video opens or downloads',
   '横屏视频也使用竖屏样式': 'Portrait style for landscape videos',
   '竖屏观看横屏视频时画面居中，上下滑动切集，点选集右边的按钮进入全屏':
       'Landscape videos are centered in portrait mode; swipe up or down to switch episodes, and tap the button next to Episodes for fullscreen',
@@ -1123,6 +1126,11 @@ const englishTexts = <String, String>{
   '不再提醒': 'Don\'t remind',
   '忽略此版本': 'Ignore this version',
   '忽略': 'Ignore',
+  '加速下载': 'Mirror download',
+  'GitHub 发布页': 'GitHub release',
+  '正在选择可用镜像…': 'Finding an available mirror…',
+  '镜像暂不可用，已改为打开 GitHub 发布页':
+      'Mirrors are temporarily unavailable; opening GitHub release instead',
   '正在验证…': 'Verifying…',
   '选择用户': 'Choose user',
   '本地记录已锁定': 'Local records locked',

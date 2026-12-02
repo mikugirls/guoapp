@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app_build.dart';
 import '../../app_device.dart';
 import '../../app_language.dart';
+import '../../app_update.dart';
 import '../../core_bridge.dart';
 import '../../download_preferences.dart';
 import '../../local_store.dart';
@@ -193,6 +194,9 @@ class SettingsSection extends StatelessWidget {
   List<Widget> _playback(BuildContext context) {
     final preferences = store.playbackPreferences;
     final television = AppScope.of(context).television;
+    final admin = store.profile.admin;
+    final resource = editor.settings;
+    final editable = resource != null && !editor.saving;
     void savePreferences(PlaybackPreferences next) =>
         saveSetting(context, () => store.setPlaybackPreferences(next));
     return [
@@ -279,6 +283,20 @@ class SettingsSection extends StatelessWidget {
               onChanged: (value) =>
                   savePreferences(preferences.copyWith(preopen: value)),
             ),
+          ?_editorError(),
+          SwitchTile(
+            title: tr('过滤 HLS 插播广告'),
+            subtitle: admin
+                ? tr('播放和下载时跳过 m3u8 中的插播广告切片；如个别视频缺段可关闭，下次打开或新建下载时生效')
+                : adminOnly,
+            value: resource?.filterHlsAds ?? true,
+            onChanged: editable
+                ? (value) => _saveResource(
+                    context,
+                    resource.copyWith(filterHlsAds: value),
+                  )
+                : null,
+          ),
           if (!television)
             SwitchTile(
               title: tr('横屏视频也使用竖屏样式'),
@@ -726,7 +744,7 @@ class SettingsSection extends StatelessWidget {
   }
 
   List<Widget> _about(BuildContext context) {
-    final version = AppScope.of(context).version;
+    final version = formatDisplayVersion(AppScope.of(context).version);
     return [
       SettingsCard(
         children: [

@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -37,9 +38,14 @@ type Downloader struct {
 	providerRevisions map[string]uint64
 	limiter           *requestLimiter
 	proxyRouter       *proxyRouter
-	directOnce        sync.Once
-	direct            *http.Client
-	diagnostics       *diagnosticLog
+	directOnce         sync.Once
+	direct             *http.Client
+	diagnostics        *diagnosticLog
+	disableHLSAdFilter atomic.Bool
+}
+
+func (d *Downloader) filterHLSAdsEnabled() bool {
+	return d == nil || !d.disableHLSAdFilter.Load()
 }
 
 func DefaultConfig() Config { return Config{MaxPagesPerSort: 50, PageSize: 30, Retries: 2} }
@@ -295,7 +301,7 @@ func NativeRequest(raw string) (result string) {
 			result = `{"ok":false,"error":"本地核心处理失败，请重试"}`
 		}
 	}()
-	var input nativeInput
+	input := nativeInput{Settings: defaultResourceSettings()}
 	if len(raw) > 1<<20 || json.Unmarshal([]byte(raw), &input) != nil {
 		return `{"ok":false,"error":"请求格式无效"}`
 	}
@@ -511,6 +517,12 @@ func nativeDispatch(input nativeInput) (any, error) {
 		return engine.nativeCast(ctx, input)
 	case "checkUpdate":
 		return engine.checkUpdate(ctx, input.Version)
+	case "resolveUpdateDownload":
+		resolved, err := engine.resolveUpdateDownload(ctx, input.URL)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]string{"url": resolved}, nil
 	case "reportUsage":
 		return true, engine.reportUsage(ctx, input.Version)
 	default:
