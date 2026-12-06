@@ -14,6 +14,20 @@ import 'window_on_top.dart';
 
 typedef MiniWindowFrame = ({double left, double top, double extent});
 
+typedef IOSPictureInPicturePlayback = ({
+  Player player,
+  int generation,
+  bool acceptingFrames,
+  bool opened,
+  bool failed,
+  bool playing,
+  bool autoEnter,
+  bool continues,
+  Duration position,
+  Duration duration,
+  double rate,
+});
+
 const desktopMinimumSize = Size(960, 640);
 const _miniExtent = 480.0;
 const _miniTrayHintKey = 'miniTrayHintShown';
@@ -49,6 +63,8 @@ class PictureInPicture extends ChangeNotifier {
   MethodChannel get _channel => _ios ? _iosChannel : AppDevice.channel;
 
   void Function(String action)? onAction;
+  Future<Duration?> Function(int generation, Duration offset)? onSeek;
+  void Function(String message)? onDiagnostic;
   bool _supported = false;
   bool _iosPossible = false;
   bool _active = false;
@@ -59,7 +75,8 @@ class PictureInPicture extends ChangeNotifier {
   double? _windowRatio;
   Timer? _timer;
   Map<String, Object>? _sent;
-  ({Player player, bool playing, bool autoEnter})? _iosSent;
+  IOSPictureInPicturePlayback? _iosSent;
+  DateTime? _iosSentAt;
   int _iosUpdate = 0;
   ({Rect bounds, bool maximized, bool fullScreen})? _macRestore;
 
@@ -93,9 +110,11 @@ class PictureInPicture extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _handle(MethodCall call) async {
+  Future<Object?> _handle(MethodCall call) async {
     final arguments = call.arguments;
     switch (call.method) {
+      case 'pictureInPictureDiagnostic':
+        if (arguments is String) onDiagnostic?.call(arguments);
       case 'pictureInPictureChanged':
         _setActive(arguments is Map && arguments['active'] == true);
       case 'pictureInPicturePending':
@@ -107,14 +126,26 @@ class PictureInPicture extends ChangeNotifier {
         }
       case 'pictureInPicturePossible':
         final possible = arguments == true;
-        if (_iosPossible == possible) return;
+        if (_iosPossible == possible) return null;
         _iosPossible = possible;
         notifyListeners();
       case 'pictureInPictureAction':
         if (arguments case {'action': final String action}) {
           onAction?.call(action);
         }
+      case 'pictureInPictureSeek':
+        if (arguments case {
+          'generation': final int generation,
+          'offset': final int offset,
+        } when _ios) {
+          final position = await onSeek?.call(
+            generation,
+            Duration(microseconds: offset),
+          );
+          return position?.inMicroseconds;
+        }
     }
+    return null;
   }
 
   void handleDesktopCall(MethodCall call) {
@@ -166,20 +197,8 @@ class PictureInPicture extends ChangeNotifier {
     required bool hasPrevious,
     required bool hasNext,
     required bool autoEnter,
-    Player? iosPlayer,
   }) {
-    if (!_system || !_supported) return;
-    if (_ios) {
-      if (iosPlayer == null) {
-        clear();
-        return;
-      }
-      final next = (player: iosPlayer, playing: playing, autoEnter: autoEnter);
-      if (_iosSent == next) return;
-      _iosSent = next;
-      unawaited(_updateIOS(iosPlayer, playing, autoEnter, ++_iosUpdate));
-      return;
-    }
+    if (!_system || _ios || !_supported) return;
     final next = <String, Object>{
       ..._ratio(aspectRatio),
       'playing': playing,
@@ -196,19 +215,71 @@ class PictureInPicture extends ChangeNotifier {
     );
   }
 
-  Future<void> _updateIOS(
-    Player player,
-    bool playing,
-    bool autoEnter,
+  bool _shouldCoalesceIOSUpdate(
+    IOSPictureInPicturePlayback previous,
+    IOSPictureInPicturePlayback next,
+    DateTime now,
+  ) {
+    if (previous == next) return true;
+    if (!identical(previous.player, next.player) ||
+        previous.generation != next.generation ||
+        previous.acceptingFrames != next.acceptingFrames ||
+        previous.opened != next.opened ||
+        previous.failed != next.failed ||
+        previous.playing != next.playing ||
+        previous.autoEnter != next.autoEnter ||
+        previous.continues != next.continues ||
+        previous.duration != next.duration ||
+        previous.rate != next.rate ||
+        next.rate <= 0) {
+      return false;
+    }
+    final sentAt = _iosSentAt;
+    if (sentAt == null) return false;
+    final elapsed = now.difference(sentAt);
+    if (elapsed >= const Duration(seconds: 1)) return false;
+    if (next.position < previous.position) return false;
+    final expectedMicros =
+        previous.position.inMicroseconds +
+        (elapsed.inMicroseconds * next.rate).round();
+    return (next.position.inMicroseconds - expectedMicros).abs() < 200000;
+  }
+
+  void updateIOS(IOSPictureInPicturePlayback? playback) {
+    if (!_ios || !_supported) return;
+    if (playback == null) {
+      clear();
+      return;
+    }
+    final now = DateTime.now();
+    if (_iosSent case final previous?
+        when _shouldCoalesceIOSUpdate(previous, playback, now)) {
+      return;
+    }
+    _iosSent = playback;
+    _iosSentAt = now;
+    unawaited(_sendIOSPlayback(playback, ++_iosUpdate));
+  }
+
+  Future<void> _sendIOSPlayback(
+    IOSPictureInPicturePlayback playback,
     int revision,
   ) async {
     try {
-      final handle = await player.handle;
+      final handle = await playback.player.handle;
       if (_iosUpdate != revision) return;
       await _iosChannel.invokeMethod<void>('updatePictureInPicture', {
         'handle': handle,
-        'playing': playing,
-        'autoEnter': autoEnter,
+        'generation': playback.generation,
+        'acceptingFrames': playback.acceptingFrames,
+        'opened': playback.opened,
+        'failed': playback.failed,
+        'playing': playback.playing,
+        'autoEnter': playback.autoEnter,
+        'continues': playback.continues,
+        'position': playback.position.inMicroseconds,
+        'duration': playback.duration.inMicroseconds,
+        'rate': playback.rate,
       });
     } catch (_) {}
   }
@@ -217,6 +288,7 @@ class PictureInPicture extends ChangeNotifier {
     if (_ios) {
       if (_iosSent == null) return;
       _iosSent = null;
+      _iosSentAt = null;
       _iosUpdate++;
     } else {
       if (_sent == null) return;

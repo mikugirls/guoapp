@@ -289,8 +289,9 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             clang cmake ninja-build pkg-config \
             libgtk-3-dev liblzma-dev libstdc++-12-dev \
-            libmpv-dev mpv libepoxy-dev libjson-glib-dev \
-            libx265-dev libvidstab-dev patchelf file
+            libepoxy-dev libjson-glib-dev \
+            libva2 libva-drm2 libva-wayland2 libva-x11-2 libasound2 libpulse0 \
+            libx265-dev libvidstab-dev libxvidcore4 patchelf file
           curl -fsSL -o "$RUNNER_TEMP/appimagetool" \
             https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
           chmod +x "$RUNNER_TEMP/appimagetool"
